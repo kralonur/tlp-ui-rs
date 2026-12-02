@@ -1,0 +1,23 @@
+[package]
+name = "tlp-ui-rs"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "A desktop editor for TLP power management settings"
+
+[dependencies]
+anyhow = "1.0.105"
+gpui = "0.2.2"
+gpui-component = "0.5.1"
+gpui-component-assets = "0.5.1"
+libc = "=0.2.189" # GPUI's xattr 0.2.3 needs ENOATTR, removed on Linux in 0.2.190.
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+similar = "2.7.0"
+tempfile = "3.27.0"
+
+[dev-dependencies]
+gpui = { version = "0.2.2", features = ["test-support"] }
+
+[profile.dev]
+debug = 0
