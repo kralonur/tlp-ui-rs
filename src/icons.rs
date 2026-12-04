@@ -1,5 +1,5 @@
-use gpui::{AssetSource, Result, SharedString};
-use gpui_component::IconNamed;
+use gpui_kit::component::IconNamed;
+use gpui_kit::{AssetSource, Result, SharedString};
 use std::borrow::Cow;
 
 pub struct Assets;
@@ -46,12 +46,12 @@ impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         match ICONS.iter().find(|(name, _)| *name == path) {
             Some((_, svg)) => Ok(Some(Cow::Borrowed(svg))),
-            None => gpui_component_assets::Assets.load(path),
+            None => gpui_kit::assets::Assets.load(path),
         }
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        let mut assets = gpui_component_assets::Assets.list(path)?;
+        let mut assets = gpui_kit::assets::Assets.list(path)?;
         assets.extend(
             ICONS
                 .iter()

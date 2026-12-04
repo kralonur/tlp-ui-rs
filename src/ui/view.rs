@@ -4,8 +4,7 @@ use crate::{
     icons::Glyph,
     runtime::{ThresholdSupport, ThresholdValues},
 };
-use gpui::prelude::FluentBuilder;
-use gpui_component::{
+use gpui_kit::component::{
     Disableable, Icon, IconName, Sizable, Theme, ThemeMode,
     button::{Button, ButtonVariants},
     input::Input,
@@ -14,6 +13,7 @@ use gpui_component::{
     scroll::ScrollableElement,
     switch::Switch,
 };
+use gpui_kit::prelude::FluentBuilder;
 
 const BG: u32 = 0x101517;
 const PANEL: u32 = 0x151c1e;
@@ -52,6 +52,10 @@ pub fn init_theme(cx: &mut App) {
     theme.accent = rgb(HOVER).into();
     theme.accent_foreground = rgb(TEXT).into();
     theme.selection = rgb(ACCENT_BG).into();
+    // Components read resolved tokens, not the fields above.
+    let tokens = theme.semantic_tokens();
+    theme.apply_semantic_tokens(&tokens);
+    Theme::sync_base(cx);
 }
 
 pub(super) fn column() -> Div {
@@ -1061,7 +1065,7 @@ impl TlpUi {
                     this.open_editor(&id, false, window, cx);
                 }
                 if let Some(focus) = focused {
-                    focus.focus(window);
+                    focus.focus(window, cx);
                 }
             };
         let key_toggle = toggle.clone();
@@ -1191,7 +1195,7 @@ impl TlpUi {
             let focus = self.focus.clone();
             let raw_epp = s.raw_epp;
             return button
-                .dropdown_menu_with_anchor(Corner::TopRight, move |menu, _, _| {
+                .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                     let menu = options.iter().fold(
                         menu.action_context(focus.clone()),
                         |menu, (next, label, checked)| {
@@ -1513,7 +1517,7 @@ impl TlpUi {
                 .child(mono().text_color(rgb(MUTED)).child(config::CONFIG_PATH)))
             .child(row().justify_end().flex_wrap().gap_2().debug_selector(|| "review-actions".into())
                 .child(Button::new("cancel-review").outline().label("Back to settings").icon(IconName::ArrowLeft).disabled(self.busy)
-                    .on_click(cx.listener(|this, _, window, cx| { this.preview = None; this.focus.focus(window); cx.notify(); })))
+                    .on_click(cx.listener(|this, _, window, cx| { this.preview = None; this.focus.focus(window, cx); cx.notify(); })))
                 .child(Button::new("save").primary().label("Save only").icon(Glyph::Save)
                     .disabled(disabled)
                     .on_click(cx.listener(|this, _, window, cx| this.save(false, window, cx))))
@@ -1635,7 +1639,7 @@ impl TlpUi {
         let focus = self.focus.clone();
         let ui = cx.weak_entity();
         button
-            .dropdown_menu_with_anchor(Corner::TopRight, move |menu, _, _| {
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                 reports.iter().filter(|r| minor >= r.3).fold(
                     menu.action_context(focus.clone()),
                     |menu, &(label, args, admin, _)| {
@@ -1783,11 +1787,14 @@ fn threshold_summary(label: &str, support: &ThresholdSupport) -> String {
 }
 
 fn nav(id: impl Into<ElementId>, title: &str, glyph: impl Into<Icon>, active: bool) -> Button {
-    let button = Button::new(id)
-        .label(title.to_owned())
-        .icon(glyph)
-        .w_full()
-        .justify_start();
+    // Buttons center their label, so lay the icon and title out as a row.
+    let button = Button::new(id).w_full().child(
+        row()
+            .w_full()
+            .gap_2()
+            .child(icon(glyph))
+            .child(title.to_owned()),
+    );
     if active {
         button.text_color(rgb(ACCENT)).bg(rgb(ACCENT_BG))
     } else {

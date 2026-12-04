@@ -5,11 +5,10 @@ mod runtime;
 mod system;
 mod ui;
 
-use gpui::{
-    App, AppContext, Application, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions,
-    px, size,
+use gpui_kit::component::Root;
+use gpui_kit::{
+    App, AppContext, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, px, size,
 };
-use gpui_component::Root;
 
 fn main() -> anyhow::Result<()> {
     let demo = match std::env::args().nth(1).as_deref() {
@@ -23,17 +22,17 @@ fn main() -> anyhow::Result<()> {
         Some(other) => anyhow::bail!("Unknown option: {other}"),
         None => false,
     };
-    Application::new()
+    gpui_kit::application()
         .with_assets(icons::Assets)
         .run(move |cx: &mut App| {
-            gpui_component::init(cx);
+            gpui_kit::component::init(cx);
             ui::init_theme(cx);
             cx.bind_keys([
                 KeyBinding::new("ctrl-f", ui::Find, Some("TlpUi")),
                 KeyBinding::new("ctrl-s", ui::Review, Some("TlpUi")),
                 KeyBinding::new("ctrl-q", ui::Close, Some("TlpUi")),
             ]);
-            cx.on_window_closed(|cx| {
+            cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
                 }

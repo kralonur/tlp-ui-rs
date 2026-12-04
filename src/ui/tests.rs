@@ -1,12 +1,12 @@
 use super::{Find, Mode, Model, Override, Review, Saved, TlpUi, init_theme};
-use gpui::{
+use gpui_kit::component::Root;
+use gpui_kit::{
     AppContext, Empty, Entity, KeyBinding, Modifiers, TestAppContext, VisualTestContext, px, size,
 };
-use gpui_component::Root;
 
 fn demo_window(cx: &mut TestAppContext) -> (Entity<TlpUi>, &mut VisualTestContext) {
     cx.update(|cx| {
-        gpui_component::init(cx);
+        gpui_kit::component::init(cx);
         init_theme(cx);
         cx.bind_keys([
             KeyBinding::new("ctrl-f", Find, Some("TlpUi")),
@@ -24,7 +24,7 @@ fn demo_window(cx: &mut TestAppContext) -> (Entity<TlpUi>, &mut VisualTestContex
     (app, cx)
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn demo_search_edit_and_review(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.simulate_keystrokes("ctrl-f");
@@ -68,7 +68,7 @@ fn demo_search_edit_and_review(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn setting_badges_distinguish_defaults_unset_saved_and_pending(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.simulate_resize(size(px(820.), px(540.)));
@@ -112,13 +112,13 @@ fn setting_badges_distinguish_defaults_unset_saved_and_pending(cx: &mut TestAppC
     assert!(cx.debug_bounds("status-TLP_ENABLE:Reset on save").is_some());
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn advanced_chevron_expands_and_collapses_in_the_settings_list(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.simulate_resize(size(px(1100.), px(600.)));
     cx.update(|_, cx| {
         app.update(cx, |ui, cx| {
-            ui.scroll.set_offset(gpui::point(px(0.), px(-32.)));
+            ui.scroll.set_offset(gpui_kit::point(px(0.), px(-32.)));
             cx.notify();
         });
     });
@@ -158,7 +158,7 @@ fn advanced_chevron_expands_and_collapses_in_the_settings_list(cx: &mut TestAppC
     cx.read(|cx| assert!(app.read(cx).editor.is_none()));
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn advanced_blank_is_explicit_and_default_removes_the_change(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.update(|window, cx| {
@@ -194,7 +194,7 @@ fn advanced_blank_is_explicit_and_default_removes_the_change(cx: &mut TestAppCon
     cx.read(|cx| assert!(app.read(cx).changes.is_empty()));
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn failed_save_keeps_review_and_unsaved_changes(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.update(|_, cx| {
@@ -228,7 +228,7 @@ fn failed_save_keeps_review_and_unsaved_changes(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn failed_apply_after_save_does_not_keep_edits_pending(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.update(|_, cx| {
@@ -255,7 +255,7 @@ fn failed_apply_after_save_does_not_keep_edits_pending(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn apply_is_in_the_toolbar_even_with_no_unsaved_edits(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     assert!(cx.debug_bounds("toolbar-apply").is_none());
@@ -283,7 +283,7 @@ fn apply_is_in_the_toolbar_even_with_no_unsaved_edits(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn inline_controls_stage_validate_and_undo(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     let click = |cx: &mut VisualTestContext, id| {
@@ -335,7 +335,7 @@ fn inline_controls_stage_validate_and_undo(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn raw_epp_editor_keeps_presets_and_reviews_only_valid_values(cx: &mut TestAppContext) {
     use crate::hardware::CpuOptions;
 
@@ -421,7 +421,7 @@ fn raw_epp_editor_keeps_presets_and_reviews_only_valid_values(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn per_drive_edit_keeps_positions_and_expands_tlp_fallback(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.update(|window, cx| {
@@ -457,7 +457,7 @@ fn per_drive_edit_keeps_positions_and_expands_tlp_fallback(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn missing_daemon_or_pending_edits_prevent_profile_switch(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.update(|_, cx| {
@@ -474,7 +474,7 @@ fn missing_daemon_or_pending_edits_prevent_profile_switch(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn confirmed_conservation_slot_uses_binary_values_and_guards_actions(cx: &mut TestAppContext) {
     use crate::runtime::{BatteryAction, parse_battery_report};
     let (app, cx) = demo_window(cx);

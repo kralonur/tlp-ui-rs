@@ -10,8 +10,8 @@ use crate::{
     runtime::{BatteryAction, BatterySupport, LiveProfile},
     system::{self, Device, SaveRequest},
 };
-use gpui::*;
-use gpui_component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::*;
 pub use view::init_theme;
 
 actions!(tlp_ui, [Find, Review, Close]);
@@ -136,7 +136,7 @@ impl TlpUi {
         })
         .detach();
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         Self {
             output: model.status.clone(),
             model,
@@ -166,7 +166,7 @@ impl TlpUi {
     fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
     }
 
     fn navigate(&mut self, scope: Scope, window: &mut Window, cx: &mut Context<Self>) {
@@ -246,10 +246,17 @@ impl TlpUi {
                 .placeholder("Enter a TLP value")
                 .validate(|value, _| !value.contains(['\r', '\n']))
         });
-        cx.subscribe_in(&input, window, move |this, _, event, window, cx| {
+        let mut last = input.read(cx).value();
+        cx.subscribe_in(&input, window, move |this, input, event, window, cx| {
             if inline && matches!(event, InputEvent::PressEnter { .. }) && this.confirm.is_none() {
                 this.stage(window, cx);
             } else if matches!(event, InputEvent::Change) {
+                // The input also reports Enter as a change with the same text.
+                let value = input.read(cx).value();
+                if value == last {
+                    return;
+                }
+                last = value;
                 if let Some(editor) = &mut this.editor {
                     editor.error = None;
                 }
@@ -287,7 +294,7 @@ impl TlpUi {
         if inline {
             input.update(cx, |input, cx| input.focus(window, cx));
         } else {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -314,7 +321,7 @@ impl TlpUi {
 
     fn cancel_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.editor = None;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -361,7 +368,7 @@ impl TlpUi {
                     .context_radius(2)
                     .to_string();
                 self.preview = Some(Preview { updated, diff });
-                self.focus.focus(window);
+                self.focus.focus(window, cx);
             }
             Err(err) => self.message = Some((true, format!("{err:#}"))),
         }

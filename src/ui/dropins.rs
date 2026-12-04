@@ -2,10 +2,10 @@ use super::{
     view::{column, log_panel, muted, row, section},
     *,
 };
-use gpui_component::{
+use gpui_kit::component::{
     Disableable,
     button::{Button, ButtonVariants},
-    input::Input,
+    input::{Textarea, TextareaState},
 };
 
 const PRECEDENCE: &str =
@@ -19,7 +19,7 @@ pub(super) struct DropIns {
 struct DropInEditor {
     name: String,
     original: String,
-    input: Entity<InputState>,
+    input: Entity<TextareaState>,
     preview: Option<Preview>,
 }
 
@@ -41,7 +41,7 @@ impl TlpUi {
                     names,
                     editor: None,
                 });
-                self.focus.focus(window);
+                self.focus.focus(window, cx);
             }
             Err(err) => self.message = Some((true, format!("{err:#}"))),
         }
@@ -55,11 +55,8 @@ impl TlpUi {
         self.message = None;
         match system::read_drop_in(name) {
             Ok(original) => {
-                let input = cx.new(|cx| {
-                    InputState::new(window, cx)
-                        .multi_line(true)
-                        .default_value(original.clone())
-                });
+                let input =
+                    cx.new(|cx| TextareaState::new(window, cx).default_value(original.clone()));
                 input.update(cx, |input, cx| input.focus(window, cx));
                 cx.subscribe(&input, |_, _, event, cx| {
                     if matches!(event, InputEvent::Change) {
@@ -91,7 +88,7 @@ impl TlpUi {
             browser.editor = None;
         }
         self.message = None;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -114,7 +111,7 @@ impl TlpUi {
             .to_string();
         editor.preview = Some(Preview { updated, diff });
         self.message = None;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -195,7 +192,7 @@ impl TlpUi {
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.drop_ins = None;
                             this.message = None;
-                            this.focus.focus(window);
+                            this.focus.focus(window, cx);
                             cx.notify();
                         })),
                 ));
@@ -244,7 +241,7 @@ impl TlpUi {
                         .flex_1()
                         .min_h_0()
                         .font_family("monospace")
-                        .child(Input::new(&editor.input).h_full()),
+                        .child(Textarea::new(&editor.input).h_full()),
                 )
                 .child(
                     row()
