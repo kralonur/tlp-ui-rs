@@ -9,8 +9,12 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-const PACKAGED_WRITER: &str = "/usr/lib/tlp-ui-rs/tlp-ui-rs";
-const LOCAL_WRITER: &str = "/usr/local/bin/tlp-ui-rs";
+// Where packages and install.sh put the app.
+const WRITERS: [&str; 3] = [
+    "/usr/bin/tlp-ui-rs",
+    "/usr/lib/tlp-ui-rs/tlp-ui-rs",
+    "/usr/local/bin/tlp-ui-rs",
+];
 pub const SAVE_ARG: &str = "--write-system-config";
 pub const DROP_IN_SAVE_ARG: &str = "--write-system-drop-in";
 pub const DROP_IN_DIR: &str = "/etc/tlp.d";
@@ -47,13 +51,14 @@ pub fn save(request: SaveRequest) -> Result<()> {
                 .is_some_and(|e| e.kind() == io::ErrorKind::PermissionDenied) => {}
         Err(err) => return Err(err),
     }
-    let writer = [PACKAGED_WRITER, LOCAL_WRITER]
+    run_writer(find_writer()?, SAVE_ARG, &request)
+}
+
+fn find_writer() -> Result<&'static str> {
+    WRITERS
         .into_iter()
         .find(|path| trusted_writer(path))
-        .context(
-            "No trusted configuration writer found. Install the Arch package or see README.md for manual installation.",
-        )?;
-    run_writer(writer, SAVE_ARG, &request)
+        .context("No trusted configuration writer found. See README.md to install it.")
 }
 
 fn trusted_writer(path: &str) -> bool {
@@ -181,12 +186,8 @@ pub fn system_save_drop_in() -> Result<()> {
 }
 
 pub fn save_drop_in(name: String, contents: SaveRequest) -> Result<()> {
-    ensure!(
-        trusted_writer(PACKAGED_WRITER),
-        "Install an up-to-date Arch package to save drop-in files. The manual writer only supports /etc/tlp.conf."
-    );
     run_writer(
-        PACKAGED_WRITER,
+        find_writer()?,
         DROP_IN_SAVE_ARG,
         &DropInSaveRequest { name, contents },
     )
