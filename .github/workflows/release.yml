@@ -1,0 +1,135 @@
+name: release
+
+# Build and publish only for version tags (v0.1.0). A hyphenated tag
+# (v0.2.0-beta.1) is a test build and never becomes Latest.
+on:
+  push:
+    tags: ['v[0-9]+.*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    # Bound validation time without the default six-hour runner budget.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install current stable Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+      # GPUI links libxcb, libxkbcommon(-x11), fontconfig and freetype.
+      # Wayland and Vulkan are loaded at runtime.
+      - name: Install GPUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential pkg-config desktop-file-utils \
+            libxcb1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libfontconfig1-dev libfreetype-dev
+      - name: Check the tag matches Cargo.toml
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          test "$RELEASE_TAG" = "v$version"
+      - name: Check formatting, lints and tests
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+          sh -n packaging/install.sh
+          desktop-file-validate packaging/io.github.tlp_ui_rs.desktop
+
+  package:
+    needs: check
+    # The oldest supported runner keeps the glibc requirement low (2.39), so
+    # the binary also runs on distributions older than the newest runner.
+    runs-on: ubuntu-24.04
+    # Allow a release build of GPUI, but cap stalled jobs.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install current stable Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+      - name: Install GPUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential pkg-config \
+            libxcb1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libfontconfig1-dev libfreetype-dev
+      - name: Build archive and SHA-256 checksum without publishing
+        id: package
+        uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
+        with:
+          bin: tlp-ui-rs
+          archive: $bin-$tag-$target
+          target: x86_64-unknown-linux-gnu
+          build-tool: cargo
+          locked: true
+          leading-dir: true
+          include: >-
+            packaging/install.sh,packaging/io.github.tlp_ui_rs.desktop,
+            data/io.github.tlp_ui_rs.svg,README.md,LICENSE-MIT,LICENSE-APACHE
+          checksum: sha256
+          dry-run: true
+          dry-run-intended: true
+      - name: Smoke-test the archive installer
+        env:
+          ARCHIVE: ${{ steps.package.outputs.tar }}
+        run: |
+          tmp=$(mktemp -d)
+          tar -xzf "$ARCHIVE" -C "$tmp"
+          dir=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d)
+          "$dir/tlp-ui-rs" --help
+          sudo "$dir/install.sh"
+          test "$(stat -c '%U %a' /usr/local/bin/tlp-ui-rs)" = 'root 755'
+          test -f /usr/local/share/applications/io.github.tlp_ui_rs.desktop
+          test -f /usr/local/share/icons/hicolor/scalable/apps/io.github.tlp_ui_rs.svg
+          sudo "$dir/install.sh" --uninstall
+          test ! -e /usr/local/bin/tlp-ui-rs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tlp-ui-rs-linux
+          if-no-files-found: error
+          path: |
+            ${{ steps.package.outputs.tar }}
+            ${{ steps.package.outputs.sha256 }}
+
+  publish:
+    needs: package
+    runs-on: ubuntu-26.04
+    # Publishing prebuilt files should not need a long-running runner.
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tlp-ui-rs-linux
+          path: dist
+      - name: Verify archive
+        working-directory: dist
+        run: sha256sum --check ./*.sha256
+      - name: Create release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes "${prerelease[@]}" ./*

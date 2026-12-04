@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TLP UI
+Comment=Edit TLP power management settings
+Exec=/usr/local/bin/tlp-ui-rs
+Icon=io.github.tlp_ui_rs
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=tlp;power;battery;laptop;
