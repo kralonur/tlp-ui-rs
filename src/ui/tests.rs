@@ -283,6 +283,21 @@ fn advanced_blank_is_explicit_and_default_removes_the_change(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn opening_an_unset_value_is_not_an_unsaved_edit(cx: &mut TestAppContext) {
+    let (app, cx) = demo_window(cx);
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("START_CHARGE_THRESH_BAT0");
+    let field = cx.debug_bounds("value-START_CHARGE_THRESH_BAT0").unwrap();
+    cx.simulate_click(field.center(), Modifiers::none());
+    let can_close = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| app.update(cx, |ui, cx| ui.may_close(window, cx)))
+    };
+    assert!(can_close(cx));
+    cx.simulate_input("75");
+    assert!(!can_close(cx), "unstaged input still needs confirmation");
+}
+
+#[gpui_kit::test]
 fn failed_save_keeps_review_and_unsaved_changes(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.update(|_, cx| {

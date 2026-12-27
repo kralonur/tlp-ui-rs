@@ -43,13 +43,27 @@ struct Editor {
     id: String,
     inline: bool,
     mode: Mode,
+    initial_mode: Mode,
     input: Entity<InputState>,
+    initial_value: SharedString,
     devices: Vec<Device>,
     disk_fields: Vec<(String, String, Entity<InputState>)>,
     error: Option<String>,
 }
 
 impl Editor {
+    // Opening an inline field can show a fallback or a merged value. Compare
+    // against what the user saw on opening, not the stored override.
+    fn dirty(&self, cx: &App) -> bool {
+        self.mode != self.initial_mode
+            || (self.mode == Mode::Custom
+                && (self.input.read(cx).value() != self.initial_value
+                    || self
+                        .disk_fields
+                        .iter()
+                        .any(|(_, initial, field)| field.read(cx).value().as_ref() != initial)))
+    }
+
     fn state(&self, cx: &App) -> Override {
         match self.mode {
             Mode::Inherit => Override::Inherit,
@@ -202,11 +216,7 @@ impl TlpUi {
         if self.busy {
             return false;
         }
-        let unsaved_editor = self.editor.as_ref().is_some_and(|editor| {
-            self.model.setting(&editor.id).is_some_and(|setting| {
-                &editor.state(cx) != self.changes.get(&editor.id).unwrap_or(&setting.saved)
-            })
-        });
+        let unsaved_editor = self.editor.as_ref().is_some_and(|editor| editor.dirty(cx));
         if self.changes.is_empty() && !unsaved_editor && !self.drop_in_dirty(cx) {
             return true;
         }
@@ -256,7 +266,8 @@ impl TlpUi {
                 .placeholder("Enter a TLP value")
                 .validate(|value, _| !value.contains(['\r', '\n']))
         });
-        let mut last = input.read(cx).value();
+        let initial_value = input.read(cx).value();
+        let mut last = initial_value.clone();
         cx.subscribe_in(&input, window, move |this, input, event, window, cx| {
             if inline && matches!(event, InputEvent::PressEnter { .. }) && this.confirm.is_none() {
                 this.stage(window, cx);
@@ -292,11 +303,14 @@ impl TlpUi {
         } else {
             system::devices(setting.kind)
         };
+        let mode = if inline { Mode::Custom } else { mode };
         self.editor = Some(Editor {
             id: id.to_owned(),
             inline,
-            mode: if inline { Mode::Custom } else { mode },
+            mode,
+            initial_mode: mode,
             input: input.clone(),
+            initial_value,
             devices,
             disk_fields,
             error: None,
