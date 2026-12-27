@@ -150,6 +150,29 @@ come from the installed TLP. See the
 [TLP settings reference](https://linrunner.de/tlp/settings/index.html) for what
 each setting does.
 
+### Correcting published release notes
+
+Edit [`release-notes/<tag>.md`](release-notes/) in a pull request. Use the exact
+tag, including any prerelease suffix. Keep the description nonempty and under
+10,000 characters. Check the tagged code, issues and replies. Beside each
+change, credit external contributors with `@username`, explain how their
+reports, tests, research, suggestions, documentation or code helped, and
+link to the issue, comment or pull request. No merged pull request is required
+for credit. Exclude maintainers, bots and casual commenters. GitHub generates
+the contributor list.
+
+On a push to `main`, the [sync workflow](.github/workflows/release-notes.yml)
+updates only the matching published release body. It skips drafts, missing
+releases and descriptions that already match. Adding, renaming or deleting
+files does nothing to releases. When archiving a new release, copy its published
+body first and merge corrections separately. The [tag workflow](.github/workflows/release.yml)
+still handles new releases and binaries.
+
+If a direct GitHub edit conflicts with a correction, first merge the live
+description into the file unchanged. Then submit the correction in a separate
+pull request. After synchronization, check both the individual release and
+the releases list for formatting, credits, links and the final changelog.
+
 ## Acknowledgements
 
 Inspired by [TLPUI](https://github.com/d4nj1/TLPUI). Icons
