@@ -10,6 +10,9 @@ permissions:
   contents: read
 
 jobs:
+  notes:
+    uses: ./.github/workflows/check-release-notes.yml
+
   check:
     runs-on: ubuntu-26.04
     # Bound validation time without the default six-hour runner budget.
@@ -107,7 +110,7 @@ jobs:
             ${{ steps.package.outputs.sha256 }}
 
   publish:
-    needs: package
+    needs: [notes, package]
     runs-on: ubuntu-26.04
     # Publishing prebuilt files should not need a long-running runner.
     timeout-minutes: 5
@@ -118,6 +121,10 @@ jobs:
         with:
           name: tlp-ui-rs-linux
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
       - name: Verify archive
         working-directory: dist
         run: sha256sum --check ./*.sha256
@@ -132,4 +139,5 @@ jobs:
             prerelease=(--prerelease)
           fi
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes "${prerelease[@]}" ./*
+            --verify-tag --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes/body.md" \
+            "${prerelease[@]}" ./*

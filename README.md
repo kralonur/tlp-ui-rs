@@ -150,23 +150,37 @@ come from the installed TLP. See the
 [TLP settings reference](https://linrunner.de/tlp/settings/index.html) for what
 each setting does.
 
-### Correcting published release notes
+### Publishing a release
 
-Edit [`release-notes/<tag>.md`](release-notes/) in a pull request. Use the exact
-tag, including any prerelease suffix. Keep the description nonempty and under
-10,000 characters. Check the tagged code, issues and replies. Beside each
+In the version PR, update `Cargo.toml` and `Cargo.lock` and write
+[`release-notes/<tag>.md`](release-notes/) with the exact tag, for example
+`release-notes/v0.3.0.md` or `release-notes/v0.3.0-beta.1.md`. Describe the
+changes for users. Leave downloads and checksums in Assets and report only
+tests already completed. Check the code, issues and replies. Beside each
 change, credit external contributors with `@username`, explain how their
 reports, tests, research, suggestions, documentation or code helped, and
 link to the issue, comment or pull request. No merged pull request is required
 for credit. Exclude maintainers, bots and casual commenters. GitHub generates
 the contributor list.
 
-On a push to `main`, the [sync workflow](.github/workflows/release-notes.yml)
-updates only the matching published release body. It skips drafts, missing
-releases and descriptions that already match. Adding, renaming or deleting
-files does nothing to releases. When archiving a new release, copy its published
-body first and merge corrections separately. The [tag workflow](.github/workflows/release.yml)
-still handles new releases and binaries.
+The [notes check](.github/workflows/check-release-notes.yml) runs on release
+PRs and again on the tag. Notes must be nonblank, under 10,000 characters and
+free of template placeholders. End with a full changelog link to the exact
+tag (full history for a first release). The publisher uses the tag as the title
+and the validated Markdown from that commit as the body. Missing or invalid
+notes block publication. There is no generated fallback.
+
+After merging, tag the reviewed commit on `main` with `v` followed by the
+package version. Pushing the tag starts the [release workflow](.github/workflows/release.yml).
+It builds and verifies the Linux package before publication. A suffix such
+as `-beta.1` marks a prerelease, never Latest.
+
+### Correcting published release notes
+
+Edit the existing Markdown file in a pull request. On a push to `main`, the
+[sync workflow](.github/workflows/release-notes.yml) updates only the matching
+published release body. It skips drafts, missing releases and descriptions
+that already match. Adding, renaming or deleting files does nothing to releases.
 
 If a direct GitHub edit conflicts with a correction, first merge the live
 description into the file unchanged. Then submit the correction in a separate
