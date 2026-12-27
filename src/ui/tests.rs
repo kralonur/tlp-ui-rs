@@ -69,6 +69,94 @@ fn demo_search_edit_and_review(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn search_matches_visible_labels_and_old_keys_and_can_be_cleared(cx: &mut TestAppContext) {
+    let (_, cx) = demo_window(cx);
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("Processor Boost Balanced");
+    assert!(cx.debug_bounds("value-CPU_BOOST_ON_BAL").is_some());
+    assert!(cx.debug_bounds("value-CPU_BOOST_ON_PRF").is_none());
+
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("cpu_boost_on_bat");
+    assert!(cx.debug_bounds("value-CPU_BOOST_ON_BAL").is_some());
+    assert!(cx.debug_bounds("value-CPU_HWP_DYN_BOOST_ON_BAL").is_none());
+
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("value-TLP_ENABLE").is_some());
+    assert!(cx.debug_bounds("value-CPU_BOOST_ON_BAL").is_none());
+}
+
+#[gpui_kit::test]
+fn undo_restores_one_saved_setting_without_discarding_other_edits(cx: &mut TestAppContext) {
+    let (app, cx) = demo_window(cx);
+    cx.simulate_resize(size(px(820.), px(540.)));
+    cx.update(|_, cx| {
+        app.update(cx, |ui, cx| {
+            ui.replace_model(
+                Model::from_data(
+                    "TLP_ENABLE=1\n".into(),
+                    "--- TLP 1.11.0 ---\n/etc/tlp.conf L0001: TLP_ENABLE=\"1\"\n",
+                    "",
+                    "",
+                    String::new(),
+                    true,
+                )
+                .unwrap(),
+            );
+            ui.change_inline("TLP_AUTO_SWITCH", Override::Custom("1".into()), cx);
+        })
+    });
+    let click = |cx: &mut VisualTestContext, id| {
+        let bounds = cx.debug_bounds(id).expect("visible control");
+        cx.simulate_click(bounds.center(), Modifiers::none());
+    };
+    click(cx, "reset-TLP_ENABLE");
+    assert!(cx.debug_bounds("status-TLP_ENABLE:Reset on save").is_some());
+    click(cx, "undo-TLP_ENABLE");
+    assert!(
+        cx.debug_bounds("status-TLP_ENABLE:Saved override")
+            .is_some()
+    );
+    click(cx, "value-TLP_ENABLE");
+    assert!(cx.debug_bounds("status-TLP_ENABLE:Unsaved edit").is_some());
+    click(cx, "undo-TLP_ENABLE");
+    cx.simulate_keystrokes("ctrl-s");
+    cx.read(|cx| {
+        let preview = app.read(cx).preview.as_ref().unwrap();
+        assert_eq!(preview.updated, "TLP_ENABLE=1\nTLP_AUTO_SWITCH=\"1\"\n");
+    });
+}
+
+#[gpui_kit::test]
+fn search_index_follows_reloaded_catalog(cx: &mut TestAppContext) {
+    let (app, cx) = demo_window(cx);
+    cx.read(|cx| assert!(app.read(cx).search_index.get().is_none()));
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("USB_DENYLIST");
+    assert!(cx.debug_bounds("value-USB_DENYLIST").is_some());
+    cx.update(|_, cx| {
+        app.update(cx, |ui, cx| {
+            ui.replace_model(
+                Model::from_data(
+                    String::new(),
+                    "--- TLP 1.3.1 ---",
+                    "",
+                    "",
+                    String::new(),
+                    true,
+                )
+                .unwrap(),
+            );
+            cx.notify();
+        })
+    });
+    assert!(cx.debug_bounds("value-USB_DENYLIST").is_none());
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("usb_blacklist");
+    assert!(cx.debug_bounds("value-USB_BLACKLIST").is_some());
+}
+
+#[gpui_kit::test]
 fn setting_badges_distinguish_defaults_unset_saved_and_pending(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.simulate_resize(size(px(820.), px(540.)));
@@ -192,6 +280,21 @@ fn advanced_blank_is_explicit_and_default_removes_the_change(cx: &mut TestAppCon
 
     choose_and_stage(cx, "setting-mode-inherit");
     cx.read(|cx| assert!(app.read(cx).changes.is_empty()));
+}
+
+#[gpui_kit::test]
+fn opening_an_unset_value_is_not_an_unsaved_edit(cx: &mut TestAppContext) {
+    let (app, cx) = demo_window(cx);
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("START_CHARGE_THRESH_BAT0");
+    let field = cx.debug_bounds("value-START_CHARGE_THRESH_BAT0").unwrap();
+    cx.simulate_click(field.center(), Modifiers::none());
+    let can_close = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| app.update(cx, |ui, cx| ui.may_close(window, cx)))
+    };
+    assert!(can_close(cx));
+    cx.simulate_input("75");
+    assert!(!can_close(cx), "unstaged input still needs confirmation");
 }
 
 #[gpui_kit::test]

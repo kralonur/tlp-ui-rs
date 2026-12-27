@@ -253,19 +253,61 @@ fn group_title(group: &Group) -> String {
     }
 }
 
-fn setting_summary(setting: &Setting) -> String {
+fn setting_summary(setting: &Setting) -> &'static str {
     match setting.id.as_str() {
         "TLP_ENABLE" => "Let TLP manage your laptop’s power settings.",
-        "TLP_AUTO_SWITCH" => "Switch profiles with the charger. Smart switching preserves manual profile choices.",
+        "TLP_AUTO_SWITCH" => {
+            "Switch profiles with the charger. Smart switching preserves manual profile choices."
+        }
         "TLP_PROFILE_AC" => "Use this profile when you connect the charger.",
         "TLP_PROFILE_BAT" => "Use this profile when you disconnect the charger.",
         "TLP_PROFILE_DEFAULT" => "Use when switching is off or no power source is detected.",
-        "TLP_DISABLE_DEFAULTS" => "Apply only explicitly configured settings, apart from a few essential defaults.",
+        "TLP_DISABLE_DEFAULTS" => {
+            "Apply only explicitly configured settings, apart from a few essential defaults."
+        }
         "TLP_WARN_LEVEL" => "Choose where TLP reports invalid settings.",
-        "TLP_MSG_COLORS" => "Set the ANSI colors for errors, warnings, notices, and success messages.",
-        "TLP_PS_IGNORE" => "Exclude power sources from profile detection. Useful if your laptop reports them incorrectly.",
+        "TLP_MSG_COLORS" => {
+            "Set the ANSI colors for errors, warnings, notices, and success messages."
+        }
+        "TLP_PS_IGNORE" => {
+            "Exclude power sources from profile detection. Useful if your laptop reports them incorrectly."
+        }
         _ => setting.doc,
-    }.to_owned()
+    }
+}
+
+// Build only on first search. Labels and help are stable until the model is replaced.
+fn search_index(model: &Model) -> HashMap<String, String> {
+    let mut index = HashMap::new();
+    for category in &model.categories {
+        for group in &category.groups {
+            let title = group_title(group);
+            for setting in &group.settings {
+                let mut text = format!(
+                    "{} {} {} {title} {} {}",
+                    setting.id,
+                    setting.doc,
+                    setting_title(setting, false),
+                    category.name,
+                    profile_label(&setting.id).unwrap_or_default(),
+                );
+                let summary = setting_summary(setting);
+                if summary != setting.doc {
+                    text.push(' ');
+                    text.push_str(summary);
+                }
+                text.make_ascii_lowercase();
+                index.insert(setting.id.clone(), text);
+            }
+        }
+    }
+    for (old, current) in model.aliases() {
+        if let Some(text) = index.get_mut(current) {
+            text.push(' ');
+            text.push_str(&old.to_ascii_lowercase());
+        }
+    }
+    index
 }
 
 pub(super) fn setting_value<'a>(
@@ -617,12 +659,16 @@ impl TlpUi {
 
     fn settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.search.read(cx).value().trim().to_ascii_lowercase();
+        let terms: Vec<_> = query.split_whitespace().collect();
+        let index = (!query.is_empty())
+            .then(|| self.search_index.get_or_init(|| search_index(&self.model)));
         let Scope::Category(selected) = self.scope else {
             unreachable!()
         };
         let cat = &self.model.categories[selected];
         let (title, _, description) = category_meta(&cat.name);
         let general = query.is_empty() && cat.name == "Power & profiles";
+        let mut matches = 0;
         let groups = if general {
             vec![self.general_settings(cat, cx)]
         } else {
@@ -637,17 +683,13 @@ impl TlpUi {
                         .settings
                         .iter()
                         .filter(|s| {
-                            query.is_empty()
-                                || query.split_whitespace().all(|term| {
-                                    s.id.to_ascii_lowercase().contains(term)
-                                        || s.doc.to_ascii_lowercase().contains(term)
-                                        || setting_title(s, false)
-                                            .to_ascii_lowercase()
-                                            .contains(term)
-                                        || group_title(group).to_ascii_lowercase().contains(term)
-                                })
+                            index.is_none_or(|index| {
+                                let text = &index[&s.id];
+                                terms.iter().all(|term| text.contains(term))
+                            })
                         })
                         .collect();
+                    matches += settings.len();
                     (!settings.is_empty()).then(|| self.group(group, settings, cx))
                 })
                 .collect()
@@ -675,12 +717,12 @@ impl TlpUi {
                                     .child(heading(if query.is_empty() {
                                         title.to_owned()
                                     } else {
-                                        "Search results".into()
+                                        format!("Search results ({matches})")
                                     }))
                                     .child(muted(if query.is_empty() {
                                         description
                                     } else {
-                                        "Matching settings across all categories."
+                                        "Across all categories. Press Esc in the search box to clear."
                                     })),
                             )
                             .when(query.is_empty() && title == "Battery", |this| {
@@ -903,7 +945,7 @@ impl TlpUi {
             .iter()
             .all(|s| profile_label(&s.id).is_some())
         {
-            setting_summary(&group.settings[0])
+            setting_summary(&group.settings[0]).to_owned()
         } else {
             String::new()
         };
@@ -945,7 +987,7 @@ impl TlpUi {
         cx: &mut Context<Self>,
     ) -> Div {
         let pending = self.changes.get(&s.id);
-        let override_state = pending.unwrap_or(&s.saved);
+        let undo = pending.is_some();
         let (status, fg, bg) = match (pending, &s.saved, &s.source) {
             (Some(Override::Inherit), _, _) => ("Reset on save", AMBER, AMBER_BG),
             (Some(_), _, _) => ("Unsaved edit", AMBER, AMBER_BG),
@@ -962,10 +1004,9 @@ impl TlpUi {
         let editor = self.editor.as_ref().filter(|e| e.id == s.id);
         let advanced = editor.filter(|e| !e.inline);
         let disabled = !self.base_page() || self.busy || self.needs_reload;
-        let reset_id = s.id.clone();
         let summary =
             if grouped && !s.id.starts_with("TLP_PROFILE_") && profile_label(&s.id).is_some() {
-                String::new()
+                ""
             } else {
                 setting_summary(s)
             };
@@ -1007,16 +1048,24 @@ impl TlpUi {
                             .child(
                                 row()
                                     .gap_1()
-                                    .when(*override_state != Override::Inherit, |this| {
+                                    .when(undo || s.saved != Override::Inherit, |this| {
+                                        let id = s.id.clone();
+                                        let (action, label, tooltip, state) = if undo {
+                                            ("undo", "Undo", "Discard just this pending change", s.saved.clone())
+                                        } else {
+                                            ("reset", "Reset", "Remove your entry and use a drop-in value or the TLP default", Override::Inherit)
+                                        };
+                                        let button_id = format!("{action}-{id}");
                                         this.child(
-                                            Button::new(SharedString::from(format!("reset-{reset_id}")))
+                                            Button::new(SharedString::from(button_id.clone()))
+                                                .debug_selector(|| button_id)
                                                 .xsmall()
                                                 .ghost()
-                                                .label("Reset")
-                                                .tooltip("Remove your entry and use a drop-in value or the TLP default")
+                                                .label(label)
+                                                .tooltip(tooltip)
                                                 .disabled(disabled)
                                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.change_inline(&reset_id, Override::Inherit, cx)
+                                                    this.change_inline(&id, state.clone(), cx)
                                                 })),
                                         )
                                     })

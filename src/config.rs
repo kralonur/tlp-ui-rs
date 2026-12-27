@@ -174,20 +174,17 @@ impl Model {
                 "# TLP UI demo — edits are not written to disk.\n".into(),
                 configured,
                 "",
-                "",
+                "CPU_BOOST_ON_AC CPU_BOOST_ON_PRF\nCPU_BOOST_ON_BAT CPU_BOOST_ON_BAL\nUSB_BLACKLIST USB_DENYLIST\n",
                 DEMO_STATS.to_owned(),
                 true,
             );
         }
-        let configured = stats_output(&["-c"], false)
-            .context("Could not load TLP settings. Is TLP installed?")?;
+        let (configured, status) = load_reports(|args| stats_output(args, false))?;
         let config_stdout = String::from_utf8_lossy(&configured.stdout);
         let version = version(&config_stdout).context("Missing TLP version in tlp-stat output")?;
         let original = fs::read_to_string(CONFIG_PATH).context("Could not read /etc/tlp.conf")?;
         let intrinsic = read_tlp_data("defaults.conf").unwrap_or_default();
         let renames = read_tlp_data("rename.conf").unwrap_or_default();
-        let status = diagnostic_stats(&["-s"], false)
-            .unwrap_or_else(|e| format!("--- TLP {version} ---\n{e}"));
         let mut model = Self::from_data(
             original,
             &config_stdout,
@@ -209,7 +206,7 @@ impl Model {
         Ok(model)
     }
 
-    fn from_data(
+    pub(crate) fn from_data(
         original: String,
         configured: &str,
         intrinsic: &str,
@@ -326,6 +323,10 @@ impl Model {
         }
     }
 
+    pub fn aliases(&self) -> &HashMap<String, String> {
+        &self.aliases
+    }
+
     pub fn setting(&self, id: &str) -> Option<&Setting> {
         self.categories
             .iter()
@@ -383,6 +384,35 @@ pub fn status_field<'a>(output: &'a str, key: &str) -> &'a str {
             (label.trim() == key).then(|| value.trim())
         })
         .unwrap_or("Unknown")
+}
+
+/// TLP emits configuration before system status when both flags are requested.
+/// Keep the header and warnings in both reports, but not the settings in Diagnostics.
+fn load_reports(mut run: impl FnMut(&[&str]) -> Result<Output>) -> Result<(Output, String)> {
+    if let Ok(mut report) = run(&["-c", "-s"])
+        && let Ok(text) = str::from_utf8(&report.stdout)
+        && let Some(config) = text.find("+++ Configured Settings:\n")
+        && let Some(system) = text.find("+++ System Info\n")
+        && config < system
+        && text[system..].contains("\n+++ TLP Status\n")
+    {
+        let mut status = diagnostic_text(&report.stdout, &report.stderr);
+        status.replace_range(config..system, "");
+        report.stdout.truncate(system);
+        return Ok((report, status));
+    }
+
+    // Keep the editor usable if the combined format differs or status fails.
+    let config = run(&["-c"]).context("Could not load TLP settings. Is TLP installed?")?;
+    let status = match run(&["-s"]) {
+        Ok(output) => diagnostic_text(&output.stdout, &output.stderr),
+        Err(err) => {
+            let text = String::from_utf8_lossy(&config.stdout);
+            let version = version(&text).context("Missing TLP version in tlp-stat output")?;
+            format!("--- TLP {version} ---\n{err}")
+        }
+    };
+    Ok((config, status))
 }
 
 /// Run `tlp-stat` for display, retaining warnings and notices sent to stderr.
@@ -769,6 +799,9 @@ mod tests {
                     "{}",
                     setting.id
                 );
+                if setting.id == "USB_ALLOWLIST" {
+                    assert_eq!(setting.doc.contains("serial"), minor >= 11);
+                }
                 assert!(ids.insert(setting.id.clone()), "duplicate: {}", setting.id);
                 assert_eq!(setting.source, Source::Unset);
                 assert!(setting.default.is_none() && setting.effective.is_none());
@@ -1026,6 +1059,55 @@ mod tests {
         }
     }
 
+    fn report(stdout: &str) -> Output {
+        use std::os::unix::process::ExitStatusExt;
+        Output {
+            status: std::process::ExitStatus::from_raw(0),
+            stdout: stdout.as_bytes().to_vec(),
+            stderr: b"warning\n".to_vec(),
+        }
+    }
+
+    #[test]
+    fn load_uses_one_call_and_keeps_config_and_status_separate() {
+        let header = "--- TLP 1.11.0 ---\n\n";
+        let settings = "+++ Configured Settings:\ndefaults.conf L0001: TLP_ENABLE=\"1\"\n\n";
+        let system = "+++ System Info\nSystem = test\n\n+++ TLP Status\ntlp = enabled\n";
+        let mut calls = 0;
+        let (config, status) = load_reports(|args| {
+            calls += 1;
+            assert_eq!(args, ["-c", "-s"]);
+            Ok(report(&format!("{header}{settings}{system}")))
+        })
+        .unwrap();
+        assert_eq!(calls, 1);
+        assert_eq!(config.stdout, format!("{header}{settings}").as_bytes());
+        assert_eq!(config.stderr, b"warning\n");
+        assert_eq!(status, format!("{header}{system}warning\n"));
+    }
+
+    #[test]
+    fn incomplete_or_failed_combined_reports_fall_back_to_independent_reads() {
+        let config = "--- TLP 1.3.1 ---\n+++ Configured Settings:\n";
+        for incomplete in [false, true] {
+            let (settings, status) = load_reports(|args| match args {
+                ["-c", "-s"] if incomplete => Ok(report(config)),
+                ["-c", "-s"] => bail!("unsupported combination"),
+                ["-c"] => Ok(report(config)),
+                ["-s"] if incomplete => Ok(report("Mode = BAT\n")),
+                ["-s"] => bail!("status unavailable"),
+                _ => panic!("unexpected arguments: {args:?}"),
+            })
+            .unwrap();
+            assert_eq!(settings.stdout, config.as_bytes());
+            if incomplete {
+                assert_eq!(status, "Mode = BAT\nwarning\n");
+            } else {
+                assert_eq!(status, "--- TLP 1.3.1 ---\nstatus unavailable");
+            }
+        }
+    }
+
     #[test]
     fn diagnostics_keep_both_streams_and_separate_unterminated_stdout() {
         for (stdout, stderr, expected) in [
@@ -1085,6 +1167,45 @@ mod tests {
                 model.original
             )
         );
+    }
+
+    #[test]
+    fn legacy_profile_edits_follow_tlp_renames_without_touching_power_sources() {
+        let original = "TLP_PROFILE_BAT=SAV\nCPU_BOOST_ON_BAT=1  # keep\n";
+        for (version, key, renames) in [
+            ("1.10.2", "CPU_BOOST_ON_BAT", ""),
+            (
+                "1.11.0",
+                "CPU_BOOST_ON_BAL",
+                "CPU_BOOST_ON_BAT CPU_BOOST_ON_BAL",
+            ),
+        ] {
+            let model = Model::from_data(
+                original.into(),
+                &format!("--- TLP {version} ---\n/etc/tlp.conf L0002: {key}=\"1\"\n"),
+                "",
+                renames,
+                String::new(),
+                false,
+            )
+            .unwrap();
+            assert_eq!(
+                model.setting(key).unwrap().saved,
+                Override::Custom("1".into())
+            );
+            assert_eq!(
+                model
+                    .review(&Changes::from([(key.into(), Override::Custom("0".into()))]))
+                    .unwrap(),
+                format!("TLP_PROFILE_BAT=SAV\n{key}=\"0\"  # keep\n")
+            );
+            assert_eq!(
+                model
+                    .review(&Changes::from([(key.into(), Override::Inherit)]))
+                    .unwrap(),
+                "TLP_PROFILE_BAT=SAV\n#CPU_BOOST_ON_BAT=1  # keep\n"
+            );
+        }
     }
 
     #[test]
