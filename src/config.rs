@@ -769,6 +769,9 @@ mod tests {
                     "{}",
                     setting.id
                 );
+                if setting.id == "USB_ALLOWLIST" {
+                    assert_eq!(setting.doc.contains("serial"), minor >= 11);
+                }
                 assert!(ids.insert(setting.id.clone()), "duplicate: {}", setting.id);
                 assert_eq!(setting.source, Source::Unset);
                 assert!(setting.default.is_none() && setting.effective.is_none());
@@ -1085,6 +1088,45 @@ mod tests {
                 model.original
             )
         );
+    }
+
+    #[test]
+    fn legacy_profile_edits_follow_tlp_renames_without_touching_power_sources() {
+        let original = "TLP_PROFILE_BAT=SAV\nCPU_BOOST_ON_BAT=1  # keep\n";
+        for (version, key, renames) in [
+            ("1.10.2", "CPU_BOOST_ON_BAT", ""),
+            (
+                "1.11.0",
+                "CPU_BOOST_ON_BAL",
+                "CPU_BOOST_ON_BAT CPU_BOOST_ON_BAL",
+            ),
+        ] {
+            let model = Model::from_data(
+                original.into(),
+                &format!("--- TLP {version} ---\n/etc/tlp.conf L0002: {key}=\"1\"\n"),
+                "",
+                renames,
+                String::new(),
+                false,
+            )
+            .unwrap();
+            assert_eq!(
+                model.setting(key).unwrap().saved,
+                Override::Custom("1".into())
+            );
+            assert_eq!(
+                model
+                    .review(&Changes::from([(key.into(), Override::Custom("0".into()))]))
+                    .unwrap(),
+                format!("TLP_PROFILE_BAT=SAV\n{key}=\"0\"  # keep\n")
+            );
+            assert_eq!(
+                model
+                    .review(&Changes::from([(key.into(), Override::Inherit)]))
+                    .unwrap(),
+                "TLP_PROFILE_BAT=SAV\n#CPU_BOOST_ON_BAT=1  # keep\n"
+            );
+        }
     }
 
     #[test]
