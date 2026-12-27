@@ -174,7 +174,7 @@ impl Model {
                 "# TLP UI demo — edits are not written to disk.\n".into(),
                 configured,
                 "",
-                "",
+                "CPU_BOOST_ON_AC CPU_BOOST_ON_PRF\nCPU_BOOST_ON_BAT CPU_BOOST_ON_BAL\nUSB_BLACKLIST USB_DENYLIST\n",
                 DEMO_STATS.to_owned(),
                 true,
             );
@@ -206,7 +206,7 @@ impl Model {
         Ok(model)
     }
 
-    fn from_data(
+    pub(crate) fn from_data(
         original: String,
         configured: &str,
         intrinsic: &str,
@@ -321,6 +321,10 @@ impl Model {
                 }
             }
         }
+    }
+
+    pub fn aliases(&self) -> &HashMap<String, String> {
+        &self.aliases
     }
 
     pub fn setting(&self, id: &str) -> Option<&Setting> {

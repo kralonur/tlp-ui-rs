@@ -12,6 +12,7 @@ use crate::{
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
+use std::{cell::OnceCell, collections::HashMap};
 pub use view::init_theme;
 
 actions!(tlp_ui, [Find, Review, Close]);
@@ -104,6 +105,7 @@ pub struct TlpUi {
     scope: Scope,
     changes: Changes,
     search: Entity<InputState>,
+    search_index: OnceCell<HashMap<String, String>>,
     scroll: ScrollHandle,
     general_advanced: bool,
     focus: FocusHandle,
@@ -127,7 +129,11 @@ impl TlpUi {
                 Some((true, format!("{err:#} — showing demo data."))),
             ),
         };
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search all settings…"));
+        let search = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Search all settings…")
+                .clean_on_escape()
+        });
         cx.subscribe(&search, |this, _, event, cx| {
             if matches!(event, InputEvent::Change) {
                 this.reset_scroll();
@@ -146,6 +152,7 @@ impl TlpUi {
             scope: Scope::Category(0),
             changes: Changes::new(),
             search,
+            search_index: OnceCell::new(),
             scroll: ScrollHandle::new(),
             general_advanced: false,
             focus,
@@ -213,7 +220,10 @@ impl TlpUi {
             if self.scope == Scope::Diagnostics {
                 self.scope = Scope::Category(0);
             }
-            self.search.update(cx, |input, cx| input.focus(window, cx));
+            self.search.update(cx, |input, cx| {
+                input.focus(window, cx);
+                input.select_all(window, cx);
+            });
             cx.notify();
         }
     }
@@ -420,6 +430,7 @@ impl TlpUi {
         }
         self.output = model.status.clone();
         self.model = model;
+        self.search_index.take();
         self.needs_reload = false;
         self.battery = None;
         self.disks = None;

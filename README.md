@@ -118,9 +118,14 @@ local override.
 
 | Keys | Action |
 |---|---|
-| Ctrl+F | Search all settings |
+| Ctrl+F | Search all settings, selecting any previous search text |
+| Esc in search | Clear the search and return to the selected category |
 | Ctrl+S | Review changes |
 | Ctrl+Q | Quit (asks first if you have unsaved edits) |
+
+Search matches setting names, help text, categories, and profile labels. For
+example, try `processor boost balanced`. Older names from TLP’s `rename.conf`
+also work: on TLP 1.11, `CPU_BOOST_ON_BAT` finds `CPU_BOOST_ON_BAL`.
 
 ### Troubleshooting
 

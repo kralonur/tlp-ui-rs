@@ -69,6 +69,53 @@ fn demo_search_edit_and_review(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn search_matches_visible_labels_and_old_keys_and_can_be_cleared(cx: &mut TestAppContext) {
+    let (_, cx) = demo_window(cx);
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("Processor Boost Balanced");
+    assert!(cx.debug_bounds("value-CPU_BOOST_ON_BAL").is_some());
+    assert!(cx.debug_bounds("value-CPU_BOOST_ON_PRF").is_none());
+
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("cpu_boost_on_bat");
+    assert!(cx.debug_bounds("value-CPU_BOOST_ON_BAL").is_some());
+    assert!(cx.debug_bounds("value-CPU_HWP_DYN_BOOST_ON_BAL").is_none());
+
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("value-TLP_ENABLE").is_some());
+    assert!(cx.debug_bounds("value-CPU_BOOST_ON_BAL").is_none());
+}
+
+#[gpui_kit::test]
+fn search_index_follows_reloaded_catalog(cx: &mut TestAppContext) {
+    let (app, cx) = demo_window(cx);
+    cx.read(|cx| assert!(app.read(cx).search_index.get().is_none()));
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("USB_DENYLIST");
+    assert!(cx.debug_bounds("value-USB_DENYLIST").is_some());
+    cx.update(|_, cx| {
+        app.update(cx, |ui, cx| {
+            ui.replace_model(
+                Model::from_data(
+                    String::new(),
+                    "--- TLP 1.3.1 ---",
+                    "",
+                    "",
+                    String::new(),
+                    true,
+                )
+                .unwrap(),
+            );
+            cx.notify();
+        })
+    });
+    assert!(cx.debug_bounds("value-USB_DENYLIST").is_none());
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("usb_blacklist");
+    assert!(cx.debug_bounds("value-USB_BLACKLIST").is_some());
+}
+
+#[gpui_kit::test]
 fn setting_badges_distinguish_defaults_unset_saved_and_pending(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.simulate_resize(size(px(820.), px(540.)));
