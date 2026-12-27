@@ -64,7 +64,8 @@ cargo run --release --locked -- --demo
    charger and battery use. Other categories are in the sidebar.
 2. Use the switch or menu next to a setting. For numbers and text, click the
    value box (or **Set value…**) and type a value. Your change is marked
-   **Unsaved edit**.
+   **Unsaved edit**. Choose **Undo** to discard just that change. **Reset**
+   on a saved override schedules its removal; you can undo that too.
 3. Click **Review changes** (**Ctrl+S**) and check the diff. **Save only**
    writes `/etc/tlp.conf`. **Save & apply** also runs `tlp start`, so you may
    see two password prompts. If you cancel a prompt, your edits stay pending.

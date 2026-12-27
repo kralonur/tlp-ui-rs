@@ -87,6 +87,47 @@ fn search_matches_visible_labels_and_old_keys_and_can_be_cleared(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn undo_restores_one_saved_setting_without_discarding_other_edits(cx: &mut TestAppContext) {
+    let (app, cx) = demo_window(cx);
+    cx.simulate_resize(size(px(820.), px(540.)));
+    cx.update(|_, cx| {
+        app.update(cx, |ui, cx| {
+            ui.replace_model(
+                Model::from_data(
+                    "TLP_ENABLE=1\n".into(),
+                    "--- TLP 1.11.0 ---\n/etc/tlp.conf L0001: TLP_ENABLE=\"1\"\n",
+                    "",
+                    "",
+                    String::new(),
+                    true,
+                )
+                .unwrap(),
+            );
+            ui.change_inline("TLP_AUTO_SWITCH", Override::Custom("1".into()), cx);
+        })
+    });
+    let click = |cx: &mut VisualTestContext, id| {
+        let bounds = cx.debug_bounds(id).expect("visible control");
+        cx.simulate_click(bounds.center(), Modifiers::none());
+    };
+    click(cx, "reset-TLP_ENABLE");
+    assert!(cx.debug_bounds("status-TLP_ENABLE:Reset on save").is_some());
+    click(cx, "undo-TLP_ENABLE");
+    assert!(
+        cx.debug_bounds("status-TLP_ENABLE:Saved override")
+            .is_some()
+    );
+    click(cx, "value-TLP_ENABLE");
+    assert!(cx.debug_bounds("status-TLP_ENABLE:Unsaved edit").is_some());
+    click(cx, "undo-TLP_ENABLE");
+    cx.simulate_keystrokes("ctrl-s");
+    cx.read(|cx| {
+        let preview = app.read(cx).preview.as_ref().unwrap();
+        assert_eq!(preview.updated, "TLP_ENABLE=1\nTLP_AUTO_SWITCH=\"1\"\n");
+    });
+}
+
+#[gpui_kit::test]
 fn search_index_follows_reloaded_catalog(cx: &mut TestAppContext) {
     let (app, cx) = demo_window(cx);
     cx.read(|cx| assert!(app.read(cx).search_index.get().is_none()));

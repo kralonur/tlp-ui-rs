@@ -987,7 +987,7 @@ impl TlpUi {
         cx: &mut Context<Self>,
     ) -> Div {
         let pending = self.changes.get(&s.id);
-        let override_state = pending.unwrap_or(&s.saved);
+        let undo = pending.is_some();
         let (status, fg, bg) = match (pending, &s.saved, &s.source) {
             (Some(Override::Inherit), _, _) => ("Reset on save", AMBER, AMBER_BG),
             (Some(_), _, _) => ("Unsaved edit", AMBER, AMBER_BG),
@@ -1004,7 +1004,6 @@ impl TlpUi {
         let editor = self.editor.as_ref().filter(|e| e.id == s.id);
         let advanced = editor.filter(|e| !e.inline);
         let disabled = !self.base_page() || self.busy || self.needs_reload;
-        let reset_id = s.id.clone();
         let summary =
             if grouped && !s.id.starts_with("TLP_PROFILE_") && profile_label(&s.id).is_some() {
                 ""
@@ -1049,16 +1048,24 @@ impl TlpUi {
                             .child(
                                 row()
                                     .gap_1()
-                                    .when(*override_state != Override::Inherit, |this| {
+                                    .when(undo || s.saved != Override::Inherit, |this| {
+                                        let id = s.id.clone();
+                                        let (action, label, tooltip, state) = if undo {
+                                            ("undo", "Undo", "Discard just this pending change", s.saved.clone())
+                                        } else {
+                                            ("reset", "Reset", "Remove your entry and use a drop-in value or the TLP default", Override::Inherit)
+                                        };
+                                        let button_id = format!("{action}-{id}");
                                         this.child(
-                                            Button::new(SharedString::from(format!("reset-{reset_id}")))
+                                            Button::new(SharedString::from(button_id.clone()))
+                                                .debug_selector(|| button_id)
                                                 .xsmall()
                                                 .ghost()
-                                                .label("Reset")
-                                                .tooltip("Remove your entry and use a drop-in value or the TLP default")
+                                                .label(label)
+                                                .tooltip(tooltip)
                                                 .disabled(disabled)
                                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.change_inline(&reset_id, Override::Inherit, cx)
+                                                    this.change_inline(&id, state.clone(), cx)
                                                 })),
                                         )
                                     })
