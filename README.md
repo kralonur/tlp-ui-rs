@@ -1,8 +1,8 @@
 # TLP UI
 
-Choose how your Linux laptop behaves on battery and when plugged in.
-TLP UI shows where each [TLP](https://linrunner.de/tlp/) setting comes from
-and lets you review changes to `/etc/tlp.conf` before saving.
+Manage your Linux laptop's [TLP](https://linrunner.de/tlp/) power settings
+on Wayland or X11. The available settings match your TLP version: stable
+releases from 1.3 through 1.11 or the `1.12.0-alpha.0` preview.
 
 **[Download for Linux](https://github.com/kralonur/tlp-ui-rs/releases/latest)** · [Try the demo](#try-the-demo) · [Install](#install) · [Troubleshooting](#troubleshooting)
 
@@ -13,8 +13,14 @@ and lets you review changes to `/etc/tlp.conf` before saving.
   </a>
 </p>
 
-TLP UI runs on Wayland and X11. The available settings match your TLP
-version: stable releases from 1.3 through 1.11 or the `1.12.0-alpha.0` preview.
+## Main features
+
+- **Power profiles:** Set different profiles for AC and battery power (TLP 1.10+).
+- **Battery care:** Check which charge limits your laptop supports and set them in TLP.
+- **Configuration review:** Trace each setting to its source and preview the
+  changes to `/etc/tlp.conf` before saving.
+- **Diagnostics:** Run `tlp-stat` reports for the processor, battery or power supply.
+- **Demo mode:** Try edits on sample settings without installing TLP or saving changes.
 
 ## Download
 
