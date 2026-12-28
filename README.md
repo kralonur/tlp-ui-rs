@@ -1,79 +1,110 @@
-# tlp-ui-rs
+# TLP UI
 
-A desktop app for changing [TLP](https://linrunner.de/tlp/) power settings
-on Linux laptops. Instead of editing `/etc/tlp.conf` by hand, you pick values
-from switches and menus, check the diff, and save. Works with TLP 1.3 to 1.11
-and the `1.12.0-alpha.0` preview.
+Choose how your Linux laptop behaves on battery and when plugged in.
+TLP UI shows where each [TLP](https://linrunner.de/tlp/) setting comes from
+and lets you review changes to `/etc/tlp.conf` before saving.
+
+**[Download for Linux](https://github.com/kralonur/tlp-ui-rs/releases/latest)** · [Try the demo](#try-the-demo) · [Install](#install) · [Troubleshooting](#troubleshooting)
 
 <p align="center">
-  <img src="docs/images/settings.png" width="600"
-    alt="TLP UI showing the Power & profiles page with TLP enabled, profile switches, and source badges">
+  <a href="docs/images/settings.png">
+    <img src="docs/images/settings.png" width="760"
+      alt="TLP UI in demo mode showing Performance when plugged in and Balanced on battery. Both settings come from TLP defaults.">
+  </a>
 </p>
 
-- **Every setting your TLP version supports**, grouped by topic and searchable
-  with **Ctrl+F**.
-- **See where each value comes from:** a TLP default, a drop-in file, or your
-  own setting.
-- **Review before saving:** every edit is shown as a diff first. Nothing is
-  written until you confirm.
-- **Native Wayland and X11 app** written in Rust with
-  [GPUI](https://www.gpui.rs/).
+TLP UI runs on Wayland and X11. The available settings match your TLP
+version: stable releases from 1.3 through 1.11 or the `1.12.0-alpha.0` preview.
 
-## Install
+## Download
 
-You need TLP, polkit, and a graphical polkit agent for the password prompt.
-KDE Plasma and GNOME include one. On standalone Wayland compositors or window
-managers, start one yourself.
+The prebuilt app requires **x86-64 Linux with glibc 2.39 or newer**.
+On Arch Linux, you can [install from the AUR](#install) instead.
 
-### Download
+Download the `.tar.gz` archive and matching `.sha256` file from the
+[latest release](https://github.com/kralonur/tlp-ui-rs/releases/latest).
+In a directory containing just that pair, verify the download:
 
-Grab the `x86_64-unknown-linux-gnu` archive from the
-[latest release](../../releases/latest), then:
+```sh
+sha256sum -c tlp-ui-rs-v*-x86_64-unknown-linux-gnu.sha256
+```
+
+If the check prints `OK`, unpack the archive:
 
 ```sh
 tar -xzf tlp-ui-rs-v*-x86_64-unknown-linux-gnu.tar.gz
 cd tlp-ui-rs-v*-x86_64-unknown-linux-gnu
-sudo ./install.sh
 ```
 
-This puts the app in `/usr/local/bin` with a menu entry. Open **TLP UI** from
-your app menu, or run `tlp-ui-rs` as your normal user, without `sudo`. The
-root-owned copy is what lets the app save `/etc/tlp.conf`: when you approve the
-password prompt, it runs as the config writer.
+### Try the demo
 
-**To remove it:** `sudo ./install.sh --uninstall`. Your TLP configuration stays
-as it is.
+Try a change without installing TLP or entering a password. Demo mode uses
+sample TLP 1.11 settings and can't save or apply changes.
 
-### Build from source
+From the [unpacked directory](#download), run `./tlp-ui-rs --demo`. If
+already installed, run `tlp-ui-rs --demo`.
 
-```sh
-cargo build --release --locked
-sudo packaging/install.sh
-```
+1. In **Power & profiles**, change **Profile on battery** from **Balanced**
+   to **Power saver**. The setting now says **Unsaved edit**.
+2. Press **Ctrl+S** to review the diff. Look for `TLP_PROFILE_BAT="SAV"`.
+3. Choose **Back to settings**, then **Undo** next to the profile. The
+   original value returns and the footer shows **No pending changes**.
 
-To try the app without TLP or write access, run demo mode. It uses sample data
-and never saves anything:
+## Install
 
-```sh
-cargo run --release --locked -- --demo
-```
+To edit your laptop's settings, install TLP, polkit and a graphical polkit
+agent. GNOME and KDE Plasma normally provide an agent. On a standalone
+compositor or window manager, start one in your session.
+
+Choose one installation method:
+
+- **Release archive:** Run `sudo ./install.sh` in the [unpacked directory](#download).
+  This installs the app in `/usr/local/bin` and adds a menu entry.
+- **Arch Linux:** Install [tlp-ui-rs-bin](https://aur.archlinux.org/packages/tlp-ui-rs-bin)
+  from the AUR for the prebuilt app, or [tlp-ui-rs](https://aur.archlinux.org/packages/tlp-ui-rs)
+  to build the package from source.
+- **Source checkout:** [Build and install with Rust](#build-from-source).
+
+Open **TLP UI** from your app menu or run `tlp-ui-rs` as your normal user.
+**Don't launch the app with sudo.** When a write needs administrator access,
+polkit asks for authorization and runs the installed, root-owned copy as
+the configuration writer.
+
+To remove a manual install, run the same installer with `--uninstall`
+(for example, `sudo ./install.sh --uninstall`). This leaves your TLP
+configuration intact. For an AUR package, use your package manager instead.
 
 ## Usage
 
-1. Open **Power & profiles** to turn TLP on or off and choose profiles for
-   charger and battery use. Other categories are in the sidebar.
-2. Use the switch or menu next to a setting. For numbers and text, click the
-   value box (or **Set value…**) and type a value. Your change is marked
-   **Unsaved edit**. Choose **Undo** to discard just that change. **Reset**
-   on a saved override schedules its removal; you can undo that too.
-3. Click **Review changes** (**Ctrl+S**) and check the diff. **Save only**
-   writes `/etc/tlp.conf`. **Save & apply** also runs `tlp start`, so you may
-   see two password prompts. If you cancel a prompt, your edits stay pending.
+### Find and change a setting
 
-**Apply saved settings** in the top bar applies the config on disk, even with
-no unsaved edits.
+Press **Ctrl+F** and try `processor boost balanced`. Search matches labels,
+categories, help text and profile names. Older keys from TLP's `rename.conf`
+work too: on TLP 1.11, `CPU_BOOST_ON_BAT` finds `CPU_BOOST_ON_BAL`.
 
-The badge under each value shows where it comes from:
+Use the switch or menu next to a setting. For numbers and text, click the
+value box or **Set value…** and type a value. **Undo** discards just that
+edit. **Reset** schedules removal of a saved override; you can undo that too.
+
+### Save or apply changes
+
+**Ctrl+S** opens **Review changes**. It doesn't save anything by itself.
+
+| Action | What happens |
+| --- | --- |
+| **Back to settings** | Keep editing without writing to disk. |
+| **Save only** | Write `/etc/tlp.conf` without applying the new settings. |
+| **Save & apply** | Save first, then run `tlp start`. You may see two authorization prompts. |
+| **Apply saved settings** | Run `tlp start` on the configuration already on disk and leave manual profile mode. Save or discard pending edits first. |
+
+If you cancel the save prompt, your edits stay pending. If you cancel the
+apply prompt **after saving**, the file has already changed. Choose
+**Apply saved settings** in the toolbar when you're ready.
+
+### Where values come from
+
+The badge under a setting describes its source, not necessarily what TLP is
+applying right now.
 
 | Badge | Meaning |
 |---|---|
@@ -82,8 +113,6 @@ The badge under each value shows where it comes from:
 | **Drop-in** | Set in a file under `/etc/tlp.d/`. |
 | **Saved override** | Set in `/etc/tlp.conf`. |
 | **Unsaved edit** / **Reset on save** | Your pending change, not on disk yet. |
-
-Saved badges describe the config on disk, not what TLP is applying right now.
 
 ### Advanced options
 
@@ -117,6 +146,8 @@ local override.
   an existing `/etc/tlp.d/*.conf`. TLP reads `/etc/tlp.conf` after the
   drop-ins, so a value there overrides them.
 
+### Keyboard shortcuts
+
 | Keys | Action |
 |---|---|
 | Ctrl+F | Search all settings, selecting any previous search text |
@@ -124,31 +155,52 @@ local override.
 | Ctrl+S | Review changes |
 | Ctrl+Q | Quit (asks first if you have unsaved edits) |
 
-Search matches setting names, help text, categories, and profile labels. For
-example, try `processor boost balanced`. Older names from TLP’s `rename.conf`
-also work: on TLP 1.11, `CPU_BOOST_ON_BAT` finds `CPU_BOOST_ON_BAL`.
+## Troubleshooting
 
-### Troubleshooting
-
-- **No password prompt appears:** check that a graphical polkit agent is
-  running in your session.
-- **Save is refused:** the file changed on disk after the app read it. Click
-  **Reload** and make your edit again.
-- **Wrong GPU on a hybrid laptop:** set `ZED_DEVICE_ID` to the four-digit PCI
+- **No password prompt:** Check that a graphical polkit agent is running in
+  your desktop session.
+- **No trusted configuration writer found:** [Install the app](#install).
+  Running a copy from your downloads or build directory isn't enough for
+  privileged writes.
+- **The file changed on disk:** Note your pending edits before choosing
+  **Reload**. Reloading discards them, so make those changes again against
+  the latest file.
+- **Wrong GPU on a hybrid laptop:** Set `ZED_DEVICE_ID` to the four-digit PCI
   device ID shown after the colon in `lspci -nn`.
+
+[Report an issue](https://github.com/kralonur/tlp-ui-rs/issues) · [TLP settings reference](https://linrunner.de/tlp/settings/index.html)
 
 ## Development
 
+TLP UI is written in Rust with [GPUI](https://gpui.rs/).
+
+### Build from source
+
+Use stable Rust and the native development libraries listed in the
+[Linux build workflow](.github/workflows/release.yml). From the repository root:
+
 ```sh
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
+cargo build --release --locked
+sudo packaging/install.sh
 ```
 
-The settings catalog in [`src/config/catalog.rs`](src/config/catalog.rs)
-decides which controls to show for each TLP version. Live values and defaults
-come from the installed TLP. See the
-[TLP settings reference](https://linrunner.de/tlp/settings/index.html) for what
-each setting does.
+To try the [demo](#try-the-demo) from source without installing, run
+`cargo run --release --locked -- --demo`.
+
+### Run the checks
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+The [settings catalog](src/config/catalog.rs) determines which controls
+appear for each TLP version. Live values and defaults come from the
+installed TLP.
+
+<details>
+<summary><strong>For maintainers: publish a release or correct its notes</strong></summary>
 
 ### Publishing a release
 
@@ -186,6 +238,8 @@ If a direct GitHub edit conflicts with a correction, first merge the live
 description into the file unchanged. Then submit the correction in a separate
 pull request. After synchronization, check both the individual release and
 the releases list for formatting, credits, links and the final changelog.
+
+</details>
 
 ## Acknowledgements
 
